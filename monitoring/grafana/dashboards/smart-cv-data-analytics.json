@@ -1,0 +1,340 @@
+{
+    "id":  null,
+    "uid":  "smartcv-analytics",
+    "title":  "Smart CV Analyzer - Data Analytics",
+    "tags":  [
+                 "smart-cv",
+                 "gold",
+                 "analytics",
+                 "batch"
+             ],
+    "timezone":  "browser",
+    "schemaVersion":  39,
+    "version":  3,
+    "refresh":  "30s",
+    "time":  {
+                 "from":  "now-5y",
+                 "to":  "now"
+             },
+    "panels":  [
+                   {
+                       "id":  1,
+                       "title":  "Total Offers",
+                       "type":  "stat",
+                       "datasource":  {
+                                          "type":  "postgres",
+                                          "uid":  "smartcv-analytics"
+                                      },
+                       "gridPos":  {
+                                       "h":  5,
+                                       "w":  6,
+                                       "x":  0,
+                                       "y":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "rawSql":  "SELECT total_offers AS value FROM job_market_overview;",
+                                           "format":  "table",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short",
+                                                            "decimals":  0,
+                                                            "color":  {
+                                                                          "mode":  "thresholds"
+                                                                      }
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "reduceOptions":  {
+                                                             "calcs":  [
+                                                                           "lastNotNull"
+                                                                       ],
+                                                             "values":  false
+                                                         },
+                                       "orientation":  "auto",
+                                       "textMode":  "auto",
+                                       "colorMode":  "value",
+                                       "graphMode":  "area"
+                                   }
+                   },
+                   {
+                       "id":  2,
+                       "title":  "Jobs vs Internships",
+                       "type":  "piechart",
+                       "datasource":  {
+                                          "type":  "postgres",
+                                          "uid":  "smartcv-analytics"
+                                      },
+                       "gridPos":  {
+                                       "h":  8,
+                                       "w":  6,
+                                       "x":  6,
+                                       "y":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "rawSql":  "SELECT job_offers::double precision AS \"Jobs\", internship_offers::double precision AS \"Internships\" FROM job_market_overview;",
+                                           "format":  "table",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short",
+                                                            "decimals":  0
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "pieType":  "donut",
+                                       "displayLabels":  [
+                                                             "name",
+                                                             "value"
+                                                         ],
+                                       "legend":  {
+                                                      "displayMode":  "list",
+                                                      "placement":  "right",
+                                                      "showLegend":  true
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "single",
+                                                       "sort":  "none"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  3,
+                       "title":  "Offers by Country",
+                       "type":  "barchart",
+                       "datasource":  {
+                                          "type":  "postgres",
+                                          "uid":  "smartcv-analytics"
+                                      },
+                       "gridPos":  {
+                                       "h":  8,
+                                       "w":  12,
+                                       "x":  12,
+                                       "y":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "rawSql":  "SELECT country, SUM(offers_count)::bigint AS offers FROM job_market_by_country GROUP BY country ORDER BY offers DESC;",
+                                           "format":  "table",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short",
+                                                            "decimals":  0
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "orientation":  "horizontal",
+                                       "xField":  "country",
+                                       "showValue":  "always",
+                                       "stacking":  "none",
+                                       "legend":  {
+                                                      "showLegend":  false
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "single",
+                                                       "sort":  "none"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  4,
+                       "title":  "Top 10 Job Categories",
+                       "type":  "barchart",
+                       "datasource":  {
+                                          "type":  "postgres",
+                                          "uid":  "smartcv-analytics"
+                                      },
+                       "gridPos":  {
+                                       "h":  9,
+                                       "w":  12,
+                                       "x":  0,
+                                       "y":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "rawSql":  "SELECT\n    category,\n    offers_count::bigint AS offers\nFROM job_market_by_category\nWHERE category IS NOT NULL\n  AND TRIM(category) \u003c\u003e \u0027\u0027\n  AND LOWER(TRIM(category)) \u003c\u003e \u0027unknown\u0027\nORDER BY offers_count DESC\nLIMIT 10;",
+                                           "format":  "table",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short",
+                                                            "decimals":  0
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "orientation":  "horizontal",
+                                       "xField":  "category",
+                                       "showValue":  "always",
+                                       "stacking":  "none",
+                                       "legend":  {
+                                                      "showLegend":  false
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "single",
+                                                       "sort":  "none"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  5,
+                       "title":  "Offers by Seniority",
+                       "type":  "barchart",
+                       "datasource":  {
+                                          "type":  "postgres",
+                                          "uid":  "smartcv-analytics"
+                                      },
+                       "gridPos":  {
+                                       "h":  9,
+                                       "w":  12,
+                                       "x":  12,
+                                       "y":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "rawSql":  "SELECT seniority, offers_count::bigint AS offers FROM job_market_by_seniority ORDER BY offers_count DESC;",
+                                           "format":  "table",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short",
+                                                            "decimals":  0
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "orientation":  "horizontal",
+                                       "xField":  "seniority",
+                                       "showValue":  "always",
+                                       "stacking":  "none",
+                                       "legend":  {
+                                                      "showLegend":  false
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "single",
+                                                       "sort":  "none"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  6,
+                       "title":  "Offers by Language",
+                       "type":  "barchart",
+                       "datasource":  {
+                                          "type":  "postgres",
+                                          "uid":  "smartcv-analytics"
+                                      },
+                       "gridPos":  {
+                                       "h":  9,
+                                       "w":  12,
+                                       "x":  0,
+                                       "y":  17
+                                   },
+                       "targets":  [
+                                       {
+                                           "rawSql":  "SELECT language, offers_count::bigint AS offers FROM job_market_by_language ORDER BY offers_count DESC;",
+                                           "format":  "table",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short",
+                                                            "decimals":  0
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "orientation":  "horizontal",
+                                       "xField":  "language",
+                                       "showValue":  "always",
+                                       "stacking":  "none",
+                                       "legend":  {
+                                                      "showLegend":  false
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "single",
+                                                       "sort":  "none"
+                                                   }
+                                   }
+                   },
+                   {
+                       "id":  7,
+                       "title":  "Monthly Job \u0026 Internship Trends",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "postgres",
+                                          "uid":  "smartcv-analytics"
+                                      },
+                       "gridPos":  {
+                                       "h":  9,
+                                       "w":  12,
+                                       "x":  12,
+                                       "y":  17
+                                   },
+                       "targets":  [
+                                       {
+                                           "rawSql":  "SELECT make_date(year::int, month::int, 1)::timestamp AS \"time\", job_offers::bigint AS \"Jobs\", internship_offers::bigint AS \"Internships\" FROM job_market_by_month ORDER BY 1;",
+                                           "format":  "time_series",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short",
+                                                            "decimals":  0
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "list",
+                                                      "placement":  "bottom",
+                                                      "showLegend":  true
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi",
+                                                       "sort":  "none"
+                                                   }
+                                   }
+                   }
+               ],
+    "annotations":  {
+                        "list":  [
+
+                                 ]
+                    },
+    "links":  [
+
+              ]
+}

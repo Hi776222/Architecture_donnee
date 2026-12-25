@@ -1,19 +1,58 @@
+
 version: '3.8'
 
 x-airflow-common: &airflow-common
-  image: apache/airflow:2.9.0
+  image: smart-cv-airflow:2.9.0
+  build:
+    context: .
+    dockerfile: Dockerfile.airflow
   environment:
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
     AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+    PYSPARK_PYTHON: /usr/local/bin/python
+    PYSPARK_DRIVER_PYTHON: /usr/local/bin/python
+
+    # AIRFLOW STATSD MONITORING
+    AIRFLOW__METRICS__STATSD_ON: "True"
+    AIRFLOW__METRICS__STATSD_HOST: statsd-exporter
+    AIRFLOW__METRICS__STATSD_PORT: "9125"
+    AIRFLOW__METRICS__STATSD_PREFIX: airflow
+
   volumes:
     - ./airflow/dags:/opt/airflow/dags
+    - ./airflow/logs:/opt/airflow/logs
     - ./:/opt/airflow/scripts
+    - ../Smart_CV_Analyzer:/opt/smart_cv_analyzer
+
   depends_on:
     postgres:
       condition: service_healthy
+    statsd-exporter:
+      condition: service_started
 
 services:
+
+  # =========================
+  # SMART CV ANALYZER MLFLOW
+  # =========================
+  smart-cv-mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.2
+    container_name: smart-cv-mlflow
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5001:5000"
+    volumes:
+      - smart_cv_mlflow_data:/mlflow
+    command: >
+      mlflow server
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --serve-artifacts
+      --artifacts-destination /mlflow/artifacts
+      --allowed-hosts "smart-cv-mlflow,smart-cv-mlflow:5000,localhost,localhost:5000,localhost:5001,127.0.0.1,127.0.0.1:5000,127.0.0.1:5001"
 
   # =========================
   # ZOOKEEPER
@@ -26,6 +65,26 @@ services:
       ZOOKEEPER_CLIENT_PORT: 2181
     ports:
       - "2181:2181"
+
+  # =========================
+  # NIFI
+  # =========================
+  nifi:
+    image: apache/nifi:1.27.0
+    container_name: nifi
+    restart: unless-stopped
+    depends_on:
+      - kafka
+    ports:
+      - "8082:8080"
+    environment:
+      NIFI_WEB_HTTP_PORT: 8080
+    volumes:
+      - "C:/Users/pc/Desktop/Smart_CV_Analyzer/data/processed:/opt/nifi/input:ro"
+      - "C:/Users/pc/Desktop/Smart_CV_Analyzer/data/staging/jobs:/opt/nifi/staging/jobs"
+      - "C:/Users/pc/Desktop/Smart_CV_Analyzer/data/staging/batch/incoming:/opt/nifi/batch/incoming"
+      - "C:/Users/pc/Desktop/Smart_CV_Analyzer/data/staging/batch/jobs:/opt/nifi/batch/jobs"
+      - "C:/Users/pc/Desktop/Smart_CV_Analyzer/data/staging/batch/cvs:/opt/nifi/batch/cvs"
 
   # =========================
   # KAFKA
@@ -41,8 +100,10 @@ services:
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
 
   # =========================
@@ -63,7 +124,7 @@ services:
       - minio_data:/data
 
   # =========================
-  # POSTGRES
+  # POSTGRES - AIRFLOW METADATA
   # =========================
   postgres:
     image: postgres:14
@@ -99,7 +160,7 @@ services:
       --firstname Admin
       --lastname User
       --role Admin
-      --email admin@example.com
+      --email admin@example.com || true
       "
 
   # =========================
@@ -122,6 +183,126 @@ services:
     restart: always
     command: scheduler
 
+  # =========================
+  # PROMETHEUS
+  # =========================
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: prometheus
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9095:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    depends_on:
+      - cadvisor
+      - kafka-exporter
+      - postgres-exporter
+      - statsd-exporter
+
+  # =========================
+  # GRAFANA
+  # =========================
+  grafana:
+    image: grafana/grafana:11.6.0
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3005:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
+  # =========================
+  # CADVISOR
+  # =========================
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: cadvisor
+    restart: unless-stopped
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+
+  # =========================
+  # KAFKA EXPORTER
+  # =========================
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.7.0
+    container_name: kafka-exporter
+    restart: unless-stopped
+    command:
+      - "--kafka.server=kafka:29092"
+    depends_on:
+      - kafka
+
+  # =========================
+  # POSTGRES EXPORTER
+  # =========================
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    container_name: postgres-exporter
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_URI: postgres:5432/postgres?sslmode=disable
+      DATA_SOURCE_USER: airflow
+      DATA_SOURCE_PASS: airflow
+    depends_on:
+      - postgres
+
+  # =========================
+  # AIRFLOW STATSD EXPORTER
+  # =========================
+  statsd-exporter:
+    image: prom/statsd-exporter:v0.26.1
+    container_name: statsd-exporter
+    restart: unless-stopped
+    command:
+      - "--statsd.listen-udp=:9125"
+      - "--web.listen-address=:9102"
+    expose:
+      - "9102"
+      - "9125/udp"
+
+  # =========================
+  # SMART CV ANALYTICS DATABASE
+  # =========================
+  smart-cv-analytics-db:
+    image: postgres:14
+    container_name: smart-cv-analytics-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: smartcv
+      POSTGRES_PASSWORD: smartcv_analytics_dev_2026
+      POSTGRES_DB: smart_cv_analytics
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - smart_cv_analytics_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartcv -d smart_cv_analytics"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 volumes:
   minio_data:
   postgres_data:
+  smart_cv_mlflow_data:
+    name: smart_cv_mlflow_data
+  prometheus_data:
+  grafana_data:
+  smart_cv_analytics_data:

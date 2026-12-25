@@ -1,0 +1,17 @@
+apiVersion: 1
+
+datasources:
+  - name: Smart CV Analytics PostgreSQL
+    uid: smartcv-analytics
+    type: postgres
+    access: proxy
+    url: smart-cv-analytics-db:5432
+    database: smart_cv_analytics
+    user: smartcv
+    secureJsonData:
+      password: smartcv_analytics_dev_2026
+    jsonData:
+      sslmode: disable
+      postgresVersion: 1400
+      timescaledb: false
+    editable: true
